@@ -1,3 +1,5 @@
+mod images;
+
 use std::env;
 use reqwest;
 //use scraper::{Html, Selector};
