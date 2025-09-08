@@ -63,7 +63,7 @@ fn make_absolute_url(base_url: &str, image_url: &str) -> String {
     if image_url.starts_with("//") {
         format!("https:{}", image_url)
     } else if image_url.starts_with("/") {
-        format!("https://{}{}", base_url, image_url)
+        format!("{}{}", base_url, image_url)
     } else {
         image_url.to_string()
     }

@@ -1,5 +1,6 @@
 use tokio::sync::mpsc;
 use std::path::{Path, PathBuf};
+use percent_encoding::percent_decode_str;
 
 #[derive(Debug)]
 pub enum ImageError {
@@ -58,7 +59,23 @@ async fn save_image(url: &str, output_path: &Path) -> Result<(), ImageError> {
 }
 
 pub fn get_image_filename(url: &str) -> String {
-    url.split('/').next_back()
-        .unwrap_or("unknown.jpg")
-        .to_string()
+    let filename = url.split('/').last().unwrap_or("unknown.jpg");
+    let decoded = percent_decode_str(filename).decode_utf8_lossy();
+
+    // Replace invalid Signs
+    let safe_filename = decoded
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\' | '/' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect::<String>();
+
+    // Fallback if empty
+    if safe_filename.trim().is_empty() {
+        "unnamed_image.jpg".to_string()
+    } else {
+        safe_filename
+    }
 }
