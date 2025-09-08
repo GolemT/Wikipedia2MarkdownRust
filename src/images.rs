@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use percent_encoding::percent_decode_str;
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub enum ImageError {
     DownloadError(String),
     SaveError(String),
