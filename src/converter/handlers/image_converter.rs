@@ -1,7 +1,7 @@
-use std::io::Write;
-use scraper::ElementRef;
-use crate::error::Result;
 use crate::converter::ConversionContext;
+use crate::error::Result;
+use scraper::ElementRef;
+use std::io::Write;
 
 pub struct ImageConverter;
 
@@ -14,7 +14,7 @@ impl ImageConverter {
         &self,
         element: &ElementRef,
         writer: &mut dyn Write,
-        context: &mut ConversionContext
+        context: &mut ConversionContext,
     ) -> Result<()> {
         let src = element.value().attr("src").unwrap_or("");
         let alt = element.value().attr("alt").unwrap_or("");

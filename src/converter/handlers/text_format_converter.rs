@@ -1,7 +1,7 @@
-use std::io::Write;
-use scraper::ElementRef;
-use crate::error::Result;
 use crate::converter::{ConversionContext, ConverterRegistry};
+use crate::error::Result;
+use scraper::ElementRef;
+use std::io::Write;
 
 pub struct TextFormatConverter;
 
@@ -15,11 +15,14 @@ impl TextFormatConverter {
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext,
-        registry: &ConverterRegistry
+        registry: &ConverterRegistry,
     ) -> Result<()> {
         write!(writer, "**")?;
         if let Err(e) = registry.convert_children(element, writer, context) {
-            eprintln!("Warning: Failed to convert bold children, using fallback: {}", e);
+            eprintln!(
+                "Warning: Failed to convert bold children, using fallback: {}",
+                e
+            );
             write!(writer, "{}", element.html())?;
         } else {
             write!(writer, "**")?;
@@ -32,11 +35,14 @@ impl TextFormatConverter {
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext,
-        registry: &ConverterRegistry
+        registry: &ConverterRegistry,
     ) -> Result<()> {
         write!(writer, "*")?;
         if let Err(e) = registry.convert_children(element, writer, context) {
-            eprintln!("Warning: Failed to convert italic children, using fallback: {}", e);
+            eprintln!(
+                "Warning: Failed to convert italic children, using fallback: {}",
+                e
+            );
             write!(writer, "{}", element.html())?;
         } else {
             write!(writer, "*")?;
@@ -49,11 +55,14 @@ impl TextFormatConverter {
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext,
-        registry: &ConverterRegistry
+        registry: &ConverterRegistry,
     ) -> Result<()> {
         write!(writer, "`")?;
         if let Err(e) = registry.convert_children(element, writer, context) {
-            eprintln!("Warning: Failed to convert code children, using fallback: {}", e);
+            eprintln!(
+                "Warning: Failed to convert code children, using fallback: {}",
+                e
+            );
             write!(writer, "{}", element.html())?;
         } else {
             write!(writer, "`")?;
@@ -66,7 +75,7 @@ impl TextFormatConverter {
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext,
-        registry: &ConverterRegistry
+        registry: &ConverterRegistry,
     ) -> Result<()> {
         context.in_code_block = true;
         writeln!(writer, "```")?;
@@ -81,7 +90,7 @@ impl TextFormatConverter {
         element: &ElementRef,
         writer: &mut dyn Write,
         _context: &mut ConversionContext,
-        _registry: &ConverterRegistry
+        _registry: &ConverterRegistry,
     ) -> Result<()> {
         writeln!(writer)?;
         for line in element.text().collect::<String>().lines() {
@@ -96,7 +105,7 @@ impl TextFormatConverter {
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext,
-        registry: &ConverterRegistry
+        registry: &ConverterRegistry,
     ) -> Result<()> {
         write!(writer, "^")?;
         registry.convert_children(element, writer, context)?;
@@ -108,7 +117,7 @@ impl TextFormatConverter {
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext,
-        registry: &ConverterRegistry
+        registry: &ConverterRegistry,
     ) -> Result<()> {
         write!(writer, "~")?;
         registry.convert_children(element, writer, context)?;

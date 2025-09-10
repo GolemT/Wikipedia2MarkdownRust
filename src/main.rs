@@ -7,7 +7,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let links: Vec<String> = env::args().skip(1).collect();
 
     if links.is_empty() {
-        eprintln!("Usage: {} <wikipedia_url> [more_urls...]", env::args().next().unwrap());
+        eprintln!(
+            "Usage: {} <wikipedia_url> [more_urls...]",
+            env::args().next().unwrap()
+        );
         std::process::exit(1);
     }
 

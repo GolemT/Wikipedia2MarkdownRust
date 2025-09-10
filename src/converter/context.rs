@@ -55,7 +55,7 @@ impl Default for ConversionContext {
             warnings: Vec::new(),
             in_infobox: false,
             in_navbox: false,
-            skip_references: true,  // References are often too complex
+            skip_references: true, // References are often too complex
         }
     }
 }

@@ -28,7 +28,10 @@ mod tests {
         );
 
         assert_eq!(
-            make_absolute_url("https://de.wikipedia.org", "//upload.wikimedia.org/image.jpg"),
+            make_absolute_url(
+                "https://de.wikipedia.org",
+                "//upload.wikimedia.org/image.jpg"
+            ),
             "https://upload.wikimedia.org/image.jpg"
         );
 

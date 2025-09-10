@@ -1,54 +1,89 @@
+mod converter;
 mod error;
 mod image_handler;
 mod utils;
 mod writer;
-mod converter;
 
 pub use error::{ConversionError, Result};
 
-use std::path::PathBuf;
-use std::fs;
-use scraper::{Html, Selector, ElementRef};
 use crate::writer::MarkdownFormatter;
+use scraper::{ElementRef, Html, Selector};
+use std::fs;
+use std::path::PathBuf;
 
 // Constants for selectors - main content detection
 const MAIN_CONTENT_SELECTORS: &[&str] = &[
-    ".mw-parser-output",   // Modern Wikipedia main content wrapper
-    "#mw-content-text",    // Wikipedia content text container
-    ".mw-body-content",    // Wikipedia body content
-    "#bodyContent",        // Wikipedia main content (older)
-    "#content",           // Wikipedia content wrapper
-    "main",               // Semantic HTML5 main element
-    "article",            // Article content
-    "[role='main']",      // ARIA main role
-    "#main",              // Common ID
-    ".main",              // Common class
-    ".content",           // Common class
-    ".post-content",      // Blog posts
-    ".entry-content",     // WordPress posts
-    ".article-body",      // News articles
-    ".story-body",        // News stories
+    ".mw-parser-output", // Modern Wikipedia main content wrapper
+    "#mw-content-text",  // Wikipedia content text container
+    ".mw-body-content",  // Wikipedia body content
+    "#bodyContent",      // Wikipedia main content (older)
+    "#content",          // Wikipedia content wrapper
+    "main",              // Semantic HTML5 main element
+    "article",           // Article content
+    "[role='main']",     // ARIA main role
+    "#main",             // Common ID
+    ".main",             // Common class
+    ".content",          // Common class
+    ".post-content",     // Blog posts
+    ".entry-content",    // WordPress posts
+    ".article-body",     // News articles
+    ".story-body",       // News stories
 ];
 
 // Elements to exclude during preprocessing (currently unused - kept for future enhancement)
 #[allow(dead_code)]
 const EXCLUDE_SELECTORS: &[&str] = &[
     // Basic structural elements
-    "head", "script", "style", "noscript",
+    "head",
+    "script",
+    "style",
+    "noscript",
     // Navigation and UI elements
-    "nav", "header", "footer", "aside",
-    ".vector-header", ".vector-main-menu", ".vector-sidebar",
-    "#siteNotice", "#localNotice", "#firstHeading",
+    "nav",
+    "header",
+    "footer",
+    "aside",
+    ".vector-header",
+    ".vector-main-menu",
+    ".vector-sidebar",
+    "#siteNotice",
+    "#localNotice",
+    "#firstHeading",
     // Wikipedia specific (keep infobox for conversion)
-    ".navbox", ".mbox", ".ambox", ".tmbox",
-    "#toc", ".toc", "#catlinks", ".printfooter",
-    ".vector-menu", ".vector-dropdown", ".vector-search-box",
+    ".navbox",
+    ".mbox",
+    ".ambox",
+    ".tmbox",
+    "#toc",
+    ".toc",
+    "#catlinks",
+    ".printfooter",
+    ".vector-menu",
+    ".vector-dropdown",
+    ".vector-search-box",
     // Generic exclusions
-    ".nav", ".navigation", ".header", ".footer", ".sidebar",
-    ".menu", ".ad", ".advertisement", ".social", ".share",
-    "#nav", "#navigation", "#header", "#footer", "#sidebar",
-    "[role='navigation']", "[role='banner']", "[role='contentinfo']",
-    ".comments", "#comments", ".related", ".recommended"
+    ".nav",
+    ".navigation",
+    ".header",
+    ".footer",
+    ".sidebar",
+    ".menu",
+    ".ad",
+    ".advertisement",
+    ".social",
+    ".share",
+    "#nav",
+    "#navigation",
+    "#header",
+    "#footer",
+    "#sidebar",
+    "[role='navigation']",
+    "[role='banner']",
+    "[role='contentinfo']",
+    ".comments",
+    "#comments",
+    ".related",
+    ".recommended",
 ];
 
 pub struct Config {
@@ -84,7 +119,7 @@ impl WikiConverter {
         // Image Handler
         let image_handler = image_handler::ImageHandler::new(
             config.output_dir.join("assets"),
-            20,  // max concurrent downloads
+            20, // max concurrent downloads
         );
 
         Ok(Self {
@@ -118,12 +153,19 @@ impl WikiConverter {
         let images = self.extract_images(&html_page, url);
 
         if !images.is_empty() {
-            println!("  Downloading {} images to {}/assets/", images.len(), folder_name);
+            println!(
+                "  Downloading {} images to {}/assets/",
+                images.len(),
+                folder_name
+            );
 
             // Create new ImageHandler for this specific article
             let image_handler = image_handler::ImageHandler::new(assets_dir, 20);
             if let Err(errors) = image_handler.get_images(images).await {
-                eprintln!("Warning: Failed to download some images ({} errors)", errors.len());
+                eprintln!(
+                    "Warning: Failed to download some images ({} errors)",
+                    errors.len()
+                );
                 for error in &errors {
                     eprintln!("  - {}", error);
                 }
@@ -141,37 +183,55 @@ impl WikiConverter {
         Ok(format!("{}/{}", folder_name, filename))
     }
 
-    fn convert_to_markdown(&self, html: &Html, formatter: &mut MarkdownFormatter, url: &str) -> Result<()> {
+    fn convert_to_markdown(
+        &self,
+        html: &Html,
+        formatter: &mut MarkdownFormatter,
+        url: &str,
+    ) -> Result<()> {
         // Initialize the dispatcher with comprehensive error handling
         let registry = converter::ConverterRegistry::new();
         let mut context = converter::ConversionContext::new(url);
 
         // Find main content using improved selector strategy
         let mut content_found = false;
-        
+
         for selector_str in MAIN_CONTENT_SELECTORS {
             if let Ok(selector) = Selector::parse(selector_str)
-                && let Some(content) = html.select(&selector).next() {
-                    println!("Using content selector: {}", selector_str);
-                    
-                    content_found = true;
-                    match registry.convert(&content, formatter.writer, &mut context) {
-                        Ok(()) => break, // Success, stop trying other selectors
-                        Err(e) => {
-                            eprintln!("Warning: Conversion failed for selector '{}', trying next fallback: {}", selector_str, e);
-                            // Continue to next selector
-                        }
+                && let Some(content) = html.select(&selector).next()
+            {
+                // Check if content has sufficient text before using it
+                let content_text = content.text().collect::<String>();
+                if content_text.trim().len() < 50 {
+                    continue; // Skip empty or too-short content, try next selector
+                }
+
+                content_found = true;
+                match registry.convert(&content, formatter.writer, &mut context) {
+                    Ok(()) => break, // Success, stop trying other selectors
+                    Err(e) => {
+                        eprintln!(
+                            "Warning: Conversion failed for selector '{}', trying next fallback: {}",
+                            selector_str, e
+                        );
+                        // Continue to next selector
                     }
                 }
+            }
         }
-        
+
         // Ultimate fallback: process the entire document body
         if !content_found {
-            eprintln!("Warning: Could not find main content with any selector, processing entire document");
+            eprintln!(
+                "Warning: Could not find main content with any selector, processing entire document"
+            );
             if let Ok(body_selector) = Selector::parse("body") {
                 if let Some(body) = html.select(&body_selector).next() {
                     if let Err(e) = registry.convert(&body, formatter.writer, &mut context) {
-                        eprintln!("Warning: Full document conversion failed, using raw HTML fallback: {}", e);
+                        eprintln!(
+                            "Warning: Full document conversion failed, using raw HTML fallback: {}",
+                            e
+                        );
                         write!(formatter.writer, "{}", body.html())?;
                     }
                 } else {
@@ -181,10 +241,13 @@ impl WikiConverter {
                 }
             }
         }
-        
+
         // Log any warnings collected during conversion
         if !context.warnings.is_empty() {
-            eprintln!("Conversion completed with {} warnings:", context.warnings.len());
+            eprintln!(
+                "Conversion completed with {} warnings:",
+                context.warnings.len()
+            );
             for warning in &context.warnings {
                 eprintln!("  - {}", warning);
             }
@@ -192,7 +255,7 @@ impl WikiConverter {
 
         Ok(())
     }
-    
+
     /// Clean content by filtering out excluded elements during conversion
     #[allow(dead_code)]
     fn clean_content<'a>(&self, element: &ElementRef<'a>) -> ElementRef<'a> {
@@ -200,7 +263,7 @@ impl WikiConverter {
         // We'll implement exclusion logic in the converter itself
         *element
     }
-    
+
     /// Check if an element should be excluded based on exclude selectors
     #[allow(dead_code)]
     fn should_exclude_element(&self, element: &ElementRef) -> bool {
@@ -208,7 +271,7 @@ impl WikiConverter {
         let class = element.value().attr("class").unwrap_or("");
         let id = element.value().attr("id").unwrap_or("");
         let role = element.value().attr("role").unwrap_or("");
-        
+
         for exclude_pattern in EXCLUDE_SELECTORS {
             // Handle different selector types
             if let Some(class_name) = exclude_pattern.strip_prefix('.') {
@@ -239,7 +302,7 @@ impl WikiConverter {
                 }
             }
         }
-        
+
         false
     }
 

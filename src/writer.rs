@@ -1,6 +1,6 @@
+use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
-use std::fs::File;
 
 /// Wrapper to unify different writer types
 #[allow(dead_code)]
@@ -78,7 +78,7 @@ impl<'a> MarkdownFormatter<'a> {
                 list_depth: 0,
                 in_table: false,
                 in_code_block: false,
-            }
+            },
         }
     }
 
@@ -91,7 +91,12 @@ impl<'a> MarkdownFormatter<'a> {
 
     /// Writes a list item with correct indentation
     #[allow(dead_code)]
-    pub fn write_list_item(&mut self, text: &str, ordered: bool, number: Option<usize>) -> io::Result<()> {
+    pub fn write_list_item(
+        &mut self,
+        text: &str,
+        ordered: bool,
+        number: Option<usize>,
+    ) -> io::Result<()> {
         let indent = "  ".repeat(self.context.list_depth);
 
         if ordered {
@@ -176,7 +181,9 @@ mod tests {
 
         formatter.write_header(1, "Test").unwrap();
         formatter.write_list_item("Item 1", false, None).unwrap();
-        formatter.write_link("Google", "https://google.com").unwrap();
+        formatter
+            .write_link("Google", "https://google.com")
+            .unwrap();
 
         let result = String::from_utf8(buffer).unwrap();
         assert!(result.contains("# Test"));
