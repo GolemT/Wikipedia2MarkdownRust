@@ -15,7 +15,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config {
         output_dir: "output".into(),
         user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36".to_string(),
-        save_html: true,  // Wie im Original - HTML speichern!
     };
 
     // Converter erstellen
