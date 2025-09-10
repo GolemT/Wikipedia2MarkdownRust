@@ -187,15 +187,13 @@ impl ConverterRegistry {
         
         for exclude_pattern in CONVERTER_EXCLUDE_PATTERNS {
             // Handle different selector types
-            if exclude_pattern.starts_with('.') {
+            if let Some(class_name) = exclude_pattern.strip_prefix('.') {
                 // Class selector
-                let class_name = &exclude_pattern[1..];
                 if class.contains(class_name) {
                     return true;
                 }
-            } else if exclude_pattern.starts_with('#') {
+            } else if let Some(id_name) = exclude_pattern.strip_prefix('#') {
                 // ID selector
-                let id_name = &exclude_pattern[1..];
                 if id == id_name {
                     return true;
                 }
