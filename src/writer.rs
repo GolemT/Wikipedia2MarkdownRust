@@ -2,7 +2,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::fs::File;
 
-/// Wrapper um verschiedene Writer-Typen zu vereinheitlichen
+/// Wrapper to unify different writer types
+#[allow(dead_code)]
 pub enum MarkdownWriter {
     File(File),
     Buffer(Vec<u8>),
@@ -11,15 +12,18 @@ pub enum MarkdownWriter {
 }
 
 impl MarkdownWriter {
+    #[allow(dead_code)]
     pub fn new_file(path: &Path) -> io::Result<Self> {
         Ok(MarkdownWriter::File(File::create(path)?))
     }
 
+    #[allow(dead_code)]
     pub fn new_buffer() -> Self {
         MarkdownWriter::Buffer(Vec::new())
     }
 
     #[cfg(test)]
+    #[allow(dead_code)]
     pub fn new_mock() -> Self {
         MarkdownWriter::Mock(Vec::new())
     }
@@ -55,9 +59,11 @@ impl Write for MarkdownWriter {
 /// Helper für Markdown-spezifische Formatierung
 pub struct MarkdownFormatter<'a> {
     pub(crate) writer: &'a mut dyn Write,
+    #[allow(dead_code)]
     context: FormatterContext,
 }
 
+#[allow(dead_code)]
 pub struct FormatterContext {
     pub list_depth: usize,
     pub in_table: bool,
@@ -76,13 +82,15 @@ impl<'a> MarkdownFormatter<'a> {
         }
     }
 
-    /// Schreibt einen Header mit korrekter Anzahl #
+    /// Writes a header with correct number of #
+    #[allow(dead_code)]
     pub fn write_header(&mut self, level: usize, text: &str) -> io::Result<()> {
         let hashes = "#".repeat(level.min(6));
         writeln!(self.writer, "{} {}\n", hashes, text)
     }
 
-    /// Schreibt einen Listeneintrag mit korrekter Einrückung
+    /// Writes a list item with correct indentation
+    #[allow(dead_code)]
     pub fn write_list_item(&mut self, text: &str, ordered: bool, number: Option<usize>) -> io::Result<()> {
         let indent = "  ".repeat(self.context.list_depth);
 
@@ -93,7 +101,8 @@ impl<'a> MarkdownFormatter<'a> {
         }
     }
 
-    /// Schreibt einen Link
+    /// Writes a link
+    #[allow(dead_code)]
     pub fn write_link(&mut self, text: &str, url: &str) -> io::Result<()> {
         if self.context.in_table {
             // In Tabellen keine Markdown-Links (können Format brechen)
@@ -103,12 +112,14 @@ impl<'a> MarkdownFormatter<'a> {
         }
     }
 
-    /// Schreibt ein Bild
+    /// Writes an image
+    #[allow(dead_code)]
     pub fn write_image(&mut self, alt: &str, path: &str) -> io::Result<()> {
         writeln!(self.writer, "![{}]({})", alt, path)
     }
 
-    /// Schreibt formatierten Text
+    /// Writes formatted text
+    #[allow(dead_code)]
     pub fn write_formatted(&mut self, text: &str, format: TextFormat) -> io::Result<()> {
         match format {
             TextFormat::Bold => write!(self.writer, "**{}**", text),
@@ -119,19 +130,22 @@ impl<'a> MarkdownFormatter<'a> {
         }
     }
 
-    /// Startet einen Code-Block
+    /// Starts a code block
+    #[allow(dead_code)]
     pub fn start_code_block(&mut self, language: Option<&str>) -> io::Result<()> {
         self.context.in_code_block = true;
         writeln!(self.writer, "```{}", language.unwrap_or(""))
     }
 
-    /// Beendet einen Code-Block
+    /// Ends a code block
+    #[allow(dead_code)]
     pub fn end_code_block(&mut self) -> io::Result<()> {
         self.context.in_code_block = false;
         writeln!(self.writer, "```")
     }
 
-    /// Helper für Tabellen-Header
+    /// Helper for table headers
+    #[allow(dead_code)]
     pub fn write_table_separator(&mut self, columns: usize) -> io::Result<()> {
         write!(self.writer, "|")?;
         for _ in 0..columns {
@@ -142,6 +156,7 @@ impl<'a> MarkdownFormatter<'a> {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
 pub enum TextFormat {
     Bold,
     Italic,

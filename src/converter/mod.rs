@@ -2,357 +2,211 @@ pub mod context;
 pub mod handlers;
 
 pub use context::ConversionContext;
+use handlers::{
+    HeadingConverter, ImageConverter, ParagraphConverter, ListConverter,
+    LinkConverter, TextFormatConverter, TableConverter, SpanConverter, DivConverter
+};
 
 use std::io::Write;
 use scraper::ElementRef;
 use crate::error::Result;
 
-/// Zentrale Registry die alle Element-Handler kennt
+/// Central registry that knows all element handlers
 pub struct ConverterRegistry {
-    // Keine HashMap mehr, sondern direkte Methoden-Dispatch
-    // für bessere Performance und Compile-Time Checks
+    heading_converter: HeadingConverter,
+    image_converter: ImageConverter,
+    paragraph_converter: ParagraphConverter,
+    list_converter: ListConverter,
+    link_converter: LinkConverter,
+    text_format_converter: TextFormatConverter,
+    table_converter: TableConverter,
+    span_converter: SpanConverter,
+    div_converter: DivConverter,
 }
 
 impl ConverterRegistry {
     pub fn new() -> Self {
-        Self {}
+        Self {
+            heading_converter: HeadingConverter::new(),
+            image_converter: ImageConverter::new(),
+            paragraph_converter: ParagraphConverter::new(),
+            list_converter: ListConverter::new(),
+            link_converter: LinkConverter::new(),
+            text_format_converter: TextFormatConverter::new(),
+            table_converter: TableConverter::new(),
+            span_converter: SpanConverter::new(),
+            div_converter: DivConverter::new(),
+        }
     }
 
-    /// Haupteinstiegspunkt für die Konvertierung
+    /// Main entry point for conversion
     pub fn convert(
         &self,
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext
     ) -> Result<()> {
-        // Dispatch basierend auf Element-Name
-        match element.value().name() {
-            // Strukturelle Elemente
-            "p" => self.convert_paragraph(element, writer, context),
-            "div" => self.convert_children(element, writer, context),
+        // Skip excluded elements entirely
+        if self.should_exclude_element(element) {
+            return Ok(()); // Skip this element and its children
+        }
+        // Dispatch based on element name with fallback to HTML on error
+        let result = match element.value().name() {
+            // Structural elements
+            "p" => self.paragraph_converter.convert(element, writer, context, self),
+            "div" => self.div_converter.convert(element, writer, context, self),
             "section" => self.convert_children(element, writer, context),
             "article" => self.convert_children(element, writer, context),
 
-            // Listen
-            "ul" => self.convert_list(element, writer, context, false),
-            "ol" => self.convert_list(element, writer, context, true),
-            "li" => self.convert_list_item(element, writer, context),
+            // Lists
+            "ul" => self.list_converter.convert_list(element, writer, context, self, false),
+            "ol" => self.list_converter.convert_list(element, writer, context, self, true),
+            "li" => self.list_converter.convert_list_item(element, writer, context, self),
 
-            // Überschriften
+            // Headings
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                self.convert_heading(element, writer, context)
+                self.heading_converter.convert(element, writer, context, self)
             },
 
-            // Links und Bilder
-            "a" => self.convert_link(element, writer, context),
-            "img" => self.convert_image(element, writer, context),
+            // Links and images
+            "a" => self.link_converter.convert(element, writer, context, self),
+            "img" => self.image_converter.convert(element, writer, context),
 
-            // Formatierung
-            "strong" | "b" => self.convert_bold(element, writer, context),
-            "em" | "i" => self.convert_italic(element, writer, context),
-            "code" => self.convert_code(element, writer, context),
-            "pre" => self.convert_code_block(element, writer, context),
-            "blockquote" => self.convert_blockquote(element, writer, context),
+            // Formatting
+            "strong" | "b" => self.text_format_converter.convert_bold(element, writer, context, self),
+            "em" | "i" => self.text_format_converter.convert_italic(element, writer, context, self),
+            "code" => self.text_format_converter.convert_code(element, writer, context, self),
+            "pre" => self.text_format_converter.convert_code_block(element, writer, context, self),
+            "blockquote" => self.text_format_converter.convert_blockquote(element, writer, context, self),
 
-            // Tabellen
-            "table" => self.convert_table(element, writer, context),
+            // Tables
+            "table" => self.table_converter.convert(element, writer, context, self),
 
-            // Spezielle Wikipedia-Elemente
-            "span" => self.handle_span(element, writer, context),
-            "sup" => self.convert_superscript(element, writer, context),
-            "sub" => self.convert_subscript(element, writer, context),
+            // Special Wikipedia elements
+            "span" => self.span_converter.convert(element, writer, context, self),
+            "sup" => self.text_format_converter.convert_superscript(element, writer, context, self),
+            "sub" => self.text_format_converter.convert_subscript(element, writer, context, self),
 
-            // Ignoriere diese
+            // Ignore these
             "script" | "style" | "noscript" => Ok(()),
 
-            // Default: Nur Kinder konvertieren
+            // Default: convert children only
             _ => self.convert_children(element, writer, context),
+        };
+        
+        // Fallback to raw HTML if conversion fails
+        if let Err(e) = result {
+            eprintln!("Warning: Conversion failed for element '{}', falling back to HTML: {}", element.value().name(), e);
+            write!(writer, "{}", element.html())?;
         }
+        
+        Ok(())
     }
 
-    /// Konvertiert alle Kinder eines Elements
-    fn convert_children(
+    /// Converts all children of an element
+    pub fn convert_children(
         &self,
         element: &ElementRef,
         writer: &mut dyn Write,
         context: &mut ConversionContext
     ) -> Result<()> {
-        for child in element.children() {
+        let children: Vec<_> = element.children().collect();
+        
+        for (i, child) in children.iter().enumerate() {
             match child.value() {
                 scraper::node::Node::Text(text) => {
-                    // Text direkt schreiben (mit Escaping wenn nötig)
-                    let cleaned = if context.in_code_block {
-                        text.to_string()
-                    } else {
-                        text.trim().to_string()
-                    };
-                    if !cleaned.is_empty() {
-                        write!(writer, "{}", cleaned)?;
+                    let text_content = text.to_string();
+                    
+                    if !text_content.trim().is_empty() {
+                        write!(writer, "{}", text_content)?;
                     }
                 },
                 scraper::node::Node::Element(_) => {
-                    if let Some(child_element) = ElementRef::wrap(child) {
-                        // Rekursiv konvertieren
+                    if let Some(child_element) = ElementRef::wrap(*child) {
+                        // Skip excluded elements during child conversion
+                        if self.should_exclude_element(&child_element) {
+                            continue;
+                        }
+                        
+                        let is_inline_element = self.is_inline_element(&child_element);
+                        let prev_is_text = i > 0 && matches!(children[i-1].value(), scraper::node::Node::Text(_));
+                        let next_is_text = i + 1 < children.len() && matches!(children[i+1].value(), scraper::node::Node::Text(_));
+                        
+                        // Add space before inline elements if previous is text and doesn't end with space
+                        if is_inline_element && prev_is_text
+                            && let scraper::node::Node::Text(prev_text) = children[i-1].value()
+                            && !prev_text.ends_with(' ') && !prev_text.ends_with('\n') {
+                                write!(writer, " ")?;
+                            }
+                        
+                        // Convert the element
                         self.convert(&child_element, writer, context)?;
+                        
+                        // Add space after inline elements if next is text and doesn't start with space/punctuation
+                        if is_inline_element && next_is_text
+                            && let scraper::node::Node::Text(next_text) = children[i+1].value()
+                            && !next_text.starts_with(' ') && !next_text.starts_with('\n') && 
+                               !next_text.starts_with(',') && !next_text.starts_with('.') && 
+                               !next_text.starts_with('!') && !next_text.starts_with('?') &&
+                               !next_text.starts_with(';') && !next_text.starts_with(':') {
+                                write!(writer, " ")?;
+                            }
                     }
                 },
-                _ => {} // Comments, etc. ignorieren
+                _ => {} // Ignore comments, etc.
             }
         }
         Ok(())
     }
-
-    // === Konkrete Konverter-Methoden ===
-
-    fn convert_paragraph(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        writeln!(writer)?; // Leerzeile vor Paragraph
-        self.convert_children(element, writer, context)?;
-        writeln!(writer)?; // Leerzeile nach Paragraph
-        Ok(())
+    
+    /// Checks if an element is an inline element that needs spacing
+    fn is_inline_element(&self, element: &ElementRef) -> bool {
+        matches!(element.value().name(), "a" | "strong" | "b" | "em" | "i" | "code" | "sup" | "sub")
     }
-
-    fn convert_heading(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        let level = element.value().name().chars().nth(1)
-            .and_then(|c| c.to_digit(10))
-            .unwrap_or(1) as usize;
-
-        writeln!(writer)?;
-        write!(writer, "{} ", "#".repeat(level))?;
-        self.convert_children(element, writer, context)?;
-        writeln!(writer)?;
-        Ok(())
-    }
-
-    fn convert_list(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext,
-        ordered: bool
-    ) -> Result<()> {
-        context.list_depth += 1;
-        context.list_ordered.push(ordered);
-
-        if ordered {
-            context.list_counter.push(1);
-        }
-
-        writeln!(writer)?;
-        self.convert_children(element, writer, context)?;
-
-        context.list_depth -= 1;
-        context.list_ordered.pop();
-        if ordered {
-            context.list_counter.pop();
-        }
-
-        Ok(())
-    }
-
-    fn convert_list_item(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        let indent = "  ".repeat(context.list_depth.saturating_sub(1));
-
-        if context.list_ordered.last() == Some(&true) {
-            let counter = context.list_counter.last_mut().unwrap();
-            write!(writer, "{}{}. ", indent, counter)?;
-            *counter += 1;
-        } else {
-            write!(writer, "{}* ", indent)?;
-        }
-
-        self.convert_children(element, writer, context)?;
-        writeln!(writer)?;
-        Ok(())
-    }
-
-    fn convert_link(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        let href = element.value().attr("href").unwrap_or("#");
-        let text = element.text().collect::<String>();
-
-        // Wikipedia-interne Links anpassen
-        let full_url = if href.starts_with("/wiki/") {
-            format!("https://de.wikipedia.org{}", href)
-        } else {
-            href.to_string()
-        };
-
-        if context.in_table {
-            // In Tabellen nur Text (Links können Tabellen brechen)
-            write!(writer, "{}", text)?;
-        } else {
-            write!(writer, "[{}]({})", text, full_url)?;
-        }
-
-        Ok(())
-    }
-
-    fn convert_image(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        let src = element.value().attr("src").unwrap_or("");
-        let alt = element.value().attr("alt").unwrap_or("");
-
-        // Bild-URL für Download sammeln
-        if !src.is_empty() {
-            let absolute_url = crate::utils::make_absolute_url(&context.base_url, src);
-            context.images.push(absolute_url);
-        }
-
-        // Markdown-Bild schreiben
-        let filename = crate::image_handler::get_image_filename(src);
-        writeln!(writer, "![{}](./assets/{})", alt, filename)?;
-        Ok(())
-    }
-
-    fn convert_bold(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        write!(writer, "**")?;
-        self.convert_children(element, writer, context)?;
-        write!(writer, "**")?;
-        Ok(())
-    }
-
-    fn convert_italic(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        write!(writer, "*")?;
-        self.convert_children(element, writer, context)?;
-        write!(writer, "*")?;
-        Ok(())
-    }
-
-    fn convert_code(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        write!(writer, "`")?;
-        self.convert_children(element, writer, context)?;
-        write!(writer, "`")?;
-        Ok(())
-    }
-
-    fn convert_code_block(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        context.in_code_block = true;
-        writeln!(writer, "```")?;
-        self.convert_children(element, writer, context)?;
-        writeln!(writer, "```")?;
-        context.in_code_block = false;
-        Ok(())
-    }
-
-    fn convert_blockquote(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        writeln!(writer)?;
-        for line in element.text().collect::<String>().lines() {
-            writeln!(writer, "> {}", line)?;
-        }
-        writeln!(writer)?;
-        Ok(())
-    }
-
-    fn convert_table(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        // Komplexe Tabellen als HTML belassen
-        let has_colspan_rowspan = element
-            .select(&scraper::Selector::parse("td[colspan], td[rowspan], th[colspan], th[rowspan]").unwrap())
-            .next()
-            .is_some();
-
-        if has_colspan_rowspan {
-            // Als HTML belassen
-            writeln!(writer, "\n<!-- Komplexe Tabelle - als HTML belassen -->")?;
-            writeln!(writer, "{}", element.html())?;
-            writeln!(writer)?;
-        } else {
-            // Einfache Tabelle konvertieren
-            context.in_table = true;
-            // TODO: Implementiere einfache Tabellen-Konvertierung
-            writeln!(writer, "\n[Tabelle - Konvertierung noch nicht implementiert]\n")?;
-            context.in_table = false;
-        }
-        Ok(())
-    }
-
-    fn handle_span(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        // Wikipedia nutzt viele spans für Styling - meist ignorieren
-        if let Some(class) = element.value().attr("class") {
-            if class.contains("mw-editsection") {
-                // Edit-Links ignorieren
-                return Ok(());
+    
+    /// Check if an element should be excluded based on exclude selectors
+    fn should_exclude_element(&self, element: &ElementRef) -> bool {
+        let tag_name = element.value().name();
+        let class = element.value().attr("class").unwrap_or("");
+        let id = element.value().attr("id").unwrap_or("");
+        let _role = element.value().attr("role").unwrap_or("");
+        
+        // Define exclusion patterns (conservative subset - only skip clearly non-content elements)
+        const CONVERTER_EXCLUDE_PATTERNS: &[&str] = &[
+            // Basic structural elements that should be completely skipped
+            "script", "style", "noscript",
+            // Clear navigation elements
+            "nav",
+            // Wikipedia specific navigation that we know is not content
+            ".navbox", ".mbox", ".ambox", ".tmbox",
+            "#toc", ".printfooter",
+            ".vector-menu", ".vector-dropdown", ".vector-search-box",
+            // Clear non-content
+            ".ad", ".advertisement"
+        ];
+        
+        for exclude_pattern in CONVERTER_EXCLUDE_PATTERNS {
+            // Handle different selector types
+            if exclude_pattern.starts_with('.') {
+                // Class selector
+                let class_name = &exclude_pattern[1..];
+                if class.contains(class_name) {
+                    return true;
+                }
+            } else if exclude_pattern.starts_with('#') {
+                // ID selector
+                let id_name = &exclude_pattern[1..];
+                if id == id_name {
+                    return true;
+                }
+            } else {
+                // Tag selector
+                if tag_name == *exclude_pattern {
+                    return true;
+                }
             }
         }
-        self.convert_children(element, writer, context)
-    }
-
-    fn convert_superscript(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        write!(writer, "^")?;
-        self.convert_children(element, writer, context)?;
-        Ok(())
-    }
-
-    fn convert_subscript(
-        &self,
-        element: &ElementRef,
-        writer: &mut dyn Write,
-        context: &mut ConversionContext
-    ) -> Result<()> {
-        write!(writer, "~")?;
-        self.convert_children(element, writer, context)?;
-        Ok(())
+        
+        false
     }
 }

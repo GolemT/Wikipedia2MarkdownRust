@@ -102,7 +102,7 @@ async fn save_image(url: &str, output_path: &Path, client: &reqwest::Client) -> 
         // Remove Query Parameter
         let url_without_query = url.split('?').next().unwrap_or(url);
 
-        let filename = url_without_query.split('/').last().unwrap_or("unknown.jpg");
+        let filename = url_without_query.split('/').next_back().unwrap_or("unknown.jpg");
         let decoded = percent_decode_str(filename).decode_utf8_lossy();
 
         let safe_filename = decoded

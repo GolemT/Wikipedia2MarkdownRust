@@ -1,5 +1,5 @@
 use std::env;
-use wikipediaConverter::{Config, WikiConverter};
+use wikipedia_converter::{Config, WikiConverter};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
