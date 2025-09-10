@@ -65,6 +65,16 @@ impl ImageHandler {
     }
 }
 
+impl Clone for ImageHandler {
+    fn clone(&self) -> Self {
+        ImageHandler {
+            client: self.client.clone(),
+            semaphore: self.semaphore.clone(),
+            output_path: self.output_path.clone()
+        }
+    }
+}
+
 async fn save_image(url: &str, output_path: &Path, client: &reqwest::Client) -> Result<(), ConversionError> {
         let filename = get_image_filename(url);
 
