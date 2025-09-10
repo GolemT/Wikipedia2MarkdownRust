@@ -211,3 +211,4 @@ These are preserved for future extensibility and should not be removed.
 - **Performance optimized**: Uses efficient iterators and concurrent image downloading
 - **Memory efficient**: Streaming output instead of string concatenation
 - **Maintainable**: Clear separation of concerns with modular architecture
+- to memorize
